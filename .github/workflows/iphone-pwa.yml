@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: iphone-pwa-pages
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,7 +32,30 @@ jobs:
           cache-dependency-path: game/package-lock.json
       - run: npm ci
       - run: node --test scripts/pwa-tar.test.mjs
-      - run: npm test
+      # Upstream public fork lacks editor map fixtures and private server/signing tools.
+      # Run all other Vitest suites; the Node TAR suite runs separately above.
+      - name: Run tests available in the public source tree
+        run: >-
+          npm test --
+          --exclude src/core/local-companies.test.ts
+          --exclude src/core/qingming-caoyun.test.ts
+          --exclude src/core/qingming-events.test.ts
+          --exclude src/core/qingming-ling.test.ts
+          --exclude src/core/shengshi.test.ts
+          --exclude src/ui/private-server-admin.test.ts
+          --exclude src/ui/private-server-banner.test.ts
+          --exclude src/ui/private-server-reconnect.test.ts
+          --exclude src/ui/maker/library.test.ts
+          --exclude src/core/changan-move.test.ts
+          --exclude src/core/changan-sim.test.ts
+          --exclude src/core/changan.test.ts
+          --exclude src/core/map-gifts.test.ts
+          --exclude src/core/qingming-move.test.ts
+          --exclude src/core/qingming-sim.test.ts
+          --exclude src/core/replay.test.ts
+          --exclude src/ui/party-mapvote.test.ts
+          --exclude src/ui/update-sig.test.ts
+          --exclude scripts/pwa-tar.test.mjs
       - name: Build PWA without game assets
         env:
           RICH4_NO_ASSETS: '1'
