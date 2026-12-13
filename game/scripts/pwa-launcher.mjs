@@ -81,7 +81,7 @@ $('import').onclick = async () => {
 async function init() {
   if (!isSecureContext || !('serviceWorker' in navigator) || !('caches' in window)) throw new Error('需要 HTTPS 和支持 Service Worker 的浏览器');
   await navigator.serviceWorker.register('./sw.js',{scope:'./'});
-  await navigator.serviceWorker.ready;
+  await Promise.race([navigator.serviceWorker.ready, new Promise((_,reject)=>setTimeout(()=>reject(new Error('离线组件安装超时，请检查网络后重新打开')),60000))]);
   if (!navigator.serviceWorker.controller) {
     await new Promise((resolve,reject)=>{
       const timer = setTimeout(()=>reject(new Error('离线组件尚未接管，请关闭并重新打开此 App')),20000);
