@@ -1,0 +1,59 @@
+name: iPhone PWA (code only)
+
+on:
+  push:
+    branches: [iphone-pwa]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publish code-only PWA to GitHub Pages (enable Pages Actions source first)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+      - run: npm ci
+      - run: node --test scripts/pwa-tar.test.mjs
+      - run: npm test
+      - name: Build PWA without game assets
+        env:
+          RICH4_NO_ASSETS: '1'
+        run: |
+          npm run build:pwa
+          test ! -d dist/assets/maps
+          test -f dist/game.html
+          test -f dist/pwa/launcher.mjs
+          test -f dist/sw.js
+          node --check dist/sw.js
+          node --check dist/pwa/launcher.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: game/dist
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
