@@ -27,13 +27,16 @@ const html = (await readFile(index, 'utf8')).replace('</head>', `  <link rel="ma
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
 </head>`).replace('</body>', `  <script src="./pwa/register.js" defer></script>
 </body>`);
-await writeFile(index, html);
+await writeFile(join(dist, 'game.html'), html);
+await copyFile(join(root, 'scripts/pwa-launcher.html'), index);
+await copyFile(join(root, 'scripts/pwa-launcher.mjs'), join(dist, 'pwa/launcher.mjs'));
+await copyFile(join(root, 'scripts/pwa-tar.mjs'), join(dist, 'pwa/tar.mjs'));
 await copyFile(join(root, 'scripts/pwa-register.js'), join(dist, 'pwa/register.js'));
 // Vite's manifest identifies generated code without moving the original assets directory.
 const viteManifest = JSON.parse(await readFile(join(dist, '.vite/manifest.json'), 'utf8'));
-const code = [...new Set(Object.values(viteManifest).flatMap(entry => [entry.file, ...(entry.css || [])])
-  .filter(p => /\.(js|css)$/.test(p)))].map(p => join(dist, p));
-const files = [index, ...code, join(dist, 'pwa/manifest.webmanifest'), join(dist, 'pwa/icon.png'), join(dist, 'pwa/register.js')];
+const code = [...new Set(Object.values(viteManifest).flatMap(entry => [entry.file, ...(entry.css || []), ...(entry.assets || [])])
+  .filter(p => typeof p === 'string'))].map(p => join(dist, p));
+const files = [index, join(dist, 'game.html'), join(dist, 'pwa/launcher.mjs'), join(dist, 'pwa/tar.mjs'), ...code, join(dist, 'pwa/manifest.webmanifest'), join(dist, 'pwa/icon.png'), join(dist, 'pwa/register.js')];
 const digest = createHash('sha256');
 for (const p of files.sort()) digest.update(await readFile(p));
 const shell = files.map(p => './' + relative(dist, p).split(sep).join('/'));
@@ -43,4 +46,5 @@ const worker = template
   .replace('__SHELL_VERSION__', JSON.stringify(digest.digest('hex').slice(0, 16)))
   .replace('__SHELL_FILES__', JSON.stringify(shell));
 await writeFile(join(dist, 'sw.js'), worker);
+await writeFile(join(dist, '.nojekyll'), '');
 console.log('PWA shell generated (' + shell.length + ' files). Game assets are loaded on demand.');
