@@ -1,58 +1,37 @@
-# iPhone / iPad 网页版（私人 PWA）
+# iPhone / iPad PWA — 本地导入版
 
-本分支不修改原游戏规则、不公开发布原游戏素材，也不影响现有 iOS / Android / desktop 打包流程。基于原版 GPL-3.0-or-later 代码；游戏资源不属于该许可，请只使用自己有权使用的素材。
+本分支沿用原版 GPL-3.0-or-later 源码，不修改游戏规则。原游戏素材及重绘不在开源许可内；只导入自己有权使用的素材，不公开托管、上传或分享素材包。
 
-## 1. 在自己的电脑准备
+## 推荐：GitHub Pages（只托管程序）
 
-安装 Node.js 22.12+（建议 Node 22 LTS）和 Git。克隆本分支：
+1. 在本 fork 的 Settings → Pages → Build and deployment → Source 选择 GitHub Actions。
+2. 在 Actions 启用 fork 的工作流。iPhone PWA (code only) 工作流构建 iphone-pwa 分支；若先前运行失败，重新运行所有 jobs。若尚无运行记录，在 iphone-pwa 分支修改本说明文件并提交一次，触发 push 构建。
+3. 若 github-pages environment 拒绝非默认分支部署，在 Settings → Environments → github-pages 的 Deployment branches and tags 中允许 iphone-pwa 分支。
+4. 构建与部署成功后，Actions 的 deploy job 会显示真实站点地址。预期地址为 https://yeyuan1109.github.io/rich4-renew-app/ ，以部署输出为准。
+5. 用 iPhone Safari 打开该地址，分享 → 添加到主屏幕，若有“作为网页 App 打开”开关则开启。
+6. 从主屏幕打开大富翁4，再在 App 内选择自己有权使用的原始未压缩 rich4-assets.tar（可从 iPhone 文件 App 选择）。先按上游 README 对照 SHA-256 校验。不要选择 IPA、APK 或 gzip 压缩文件。
+7. 等待导入完成，点开始游戏。先联网测试，再开启飞行模式、关闭并重新打开 App，测试离线启动、地图、音效、存档。
 
+导入在设备内使用 Blob 分片读取 TAR，逐文件写入 Cache Storage，不向服务器上传。仅接受 assets/ 或 public/assets/ 下的普通文件；检查 TAR 头校验及地图清单，不代替整个素材包的 SHA-256 验证。导入中断后重试；重新导入会替换旧素材，但不会删除 IndexedDB 存档。建议预留至少素材包两倍的空间。首次安装需联网下载程序和字体。离线目标为单机游戏；多人、排行等网络功能仍需联网。iOS 存储配额、回收机制、音视频和真机性能需实际验证。
+
+## 本机测试 / 私人服务器
+
+Node 22.12+：
 ```sh
 git clone -b iphone-pwa https://github.com/yeyuan1109/rich4-renew-app.git
 cd rich4-renew-app/game
 npm ci
-```
-
-按照上游 README 获得有权使用的资源包及校验文件，在本机核对 SHA-256，再解压到 game/public。确认 game/public/assets/maps/maps.json 存在。不要提交 public/assets 或把 dist 上传到公开站点。
-
-```sh
-npm run build:pwa
+npm test
+node --test scripts/pwa-tar.test.mjs
+RICH4_NO_ASSETS=1 npm run build:pwa
 npm run preview:pwa
 ```
+浏览器 localhost:4173 可以验证导入。Windows PowerShell 使用 $env:RICH4_NO_ASSETS = '1' 后运行构建。也可按原 README 将有权使用的资源包解压到 game/public，再取消 RICH4_NO_ASSETS 并运行 npm run build:pwa，供私人服务器在线使用。不要公开部署包含素材的 dist。私人 HTTPS 可使用 Tailscale Serve（非 Funnel），电脑运行 preview，手机连接相同私人网络。
 
-本机访问 http://localhost:4173/ 测试。preview 仅用于私人测试，不是公开生产服务器。
+## 注意
 
-## 2. 让 iPhone 通过私人 HTTPS 访问
-
-推荐在电脑与 iPhone 安装 Tailscale，并登录同一私人 tailnet。电脑保持运行上面的 preview，然后在另一个终端执行：
-
-```sh
-tailscale serve --bg http://127.0.0.1:4173
-tailscale serve status
-```
-
-按 Tailscale 提示启用 HTTPS（如有需要）。若浏览器显示 Vite “Blocked request. This host is not allowed”，请复制 HTTPS 地址中的主机名（不含 https:// 或斜杠），停止 preview，再运行：
-
-macOS / Linux:
-```sh
-__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=your-machine.your-tailnet.ts.net npm run preview:pwa
-```
-
-Windows PowerShell:
-```powershell
-$env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS = 'your-machine.your-tailnet.ts.net'
-npm run preview:pwa
-```
-
-将示例主机名替换为 serve 实际输出的主机名。在 iPhone 开启 Tailscale，用 Safari 打开 serve 输出的 HTTPS 地址。请使用 Serve，不要使用 Funnel（后者会公开服务）。也可以使用自己已有的私人 HTTPS 静态站点来托管 dist。
-
-## 3. 添加到桌面
-
-Safari → 分享 → 添加到主屏幕 → 添加。若出现“作为网页 App 打开”开关，请开启。以后从桌面图标打开即可，不需要 IPA 签名、续签或 Apple 开发者账号。横竖屏跟随系统旋转锁；iOS 网页可能不允许游戏强制锁定方向。
-
-## 4. 存档、缓存和测试
-
-- 沿用上游网页 IndexedDB 存档与设置，建议通过游戏“設定 → 存檔備份”定期导出。清除 Safari 网站数据、变更域名或删除 Web App 后，数据可能无法恢复。
-- Service Worker 缓存启动代码和少量已访问素材；并非完整离线版本。首次加载、新地图、音频 Range 请求或缓存被系统清除时，电脑必须在线。不要期待全部地图脱机可玩。
-- 新版本在关闭所有旧游戏窗口后生效；更新前先存档。多人模式仍需要网络。
-- 代码级测试：npm test；无素材的打包测试：RICH4_NO_ASSETS=1 npm run build:pwa（macOS/Linux；仅验证壳，不能玩）。
-- 真机验收：主屏幕启动、标题画面、新建游戏、地图切换、掷骰子、音效、旋转、退出重新读取存档、备份导入导出、断网后的已缓存启动。未完成验收前不要依赖它保存重要进度。
+- 网页版沿用原项目 IndexedDB 存档和设置。建议通过游戏“設定 → 存檔備份”定期导出。
+- 网页 App 与 Safari 可能使用不同存储空间，因此请先添加到桌面再导入。
+- 离线缓存不等同原生 App 永久存储；清除网站数据、移除 Web App、系统回收缓存可能导致素材或存档丢失。
+- 游戏更新先存档，关闭所有旧窗口再打开。代码缓存与素材缓存分离，升级代码不会主动删除本地素材，但新地图可能需要新版素材包。
+- 尚需真实 iPhone 验收，不承诺全部地图、音频及离线功能已通过测试。
