@@ -13,7 +13,9 @@
     "log": "node scripts/read-log.mjs",
     "build:app": "tsc --noEmit && RICH4_NO_ASSETS=1 vite build && RICH4_WEBP=1 node scripts/bundle-assets.mjs && cap sync ios",
     "ios": "node scripts/install-ios.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "build:pwa": "tsc --noEmit && vite build --assetsDir pwa-code && node scripts/build-pwa.mjs",
+    "preview:pwa": "vite preview --host 127.0.0.1 --port 4173 --strictPort"
   },
   "devDependencies": {
     "@capacitor/cli": "7.6.9",
