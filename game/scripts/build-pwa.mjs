@@ -1,5 +1,5 @@
 // PWA packaging only: the normal native and desktop builds are untouched.
-import { readdir, readFile, writeFile, copyFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, copyFile, mkdir, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, join, relative, sep } from 'node:path';
 
@@ -9,16 +9,6 @@ const shellOnly = process.env.RICH4_NO_ASSETS === '1';
 if (!shellOnly) {
   try { await stat(join(dist, 'assets/maps/maps.json')); }
   catch { throw new Error('Missing game assets. Extract your authorized rich4-assets.tar into game/public before building (see PWA.md).'); }
-}
-async function walk(dir) {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const out = [];
-  for (const e of entries) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) out.push(...await walk(p));
-    else if (e.isFile()) out.push(p);
-  }
-  return out;
 }
 await mkdir(join(dist, 'pwa'), { recursive: true });
 await copyFile(join(root, 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png'), join(dist, 'pwa/icon.png'));
@@ -39,12 +29,17 @@ const html = (await readFile(index, 'utf8')).replace('</head>', `  <link rel="ma
 </body>`);
 await writeFile(index, html);
 await copyFile(join(root, 'scripts/pwa-register.js'), join(dist, 'pwa/register.js'));
-const code = (await walk(join(dist, 'pwa-code'))).filter(p => /\.(js|css)$/.test(p));
+// Vite's manifest identifies generated code without moving the original assets directory.
+const viteManifest = JSON.parse(await readFile(join(dist, '.vite/manifest.json'), 'utf8'));
+const code = [...new Set(Object.values(viteManifest).flatMap(entry => [entry.file, ...(entry.css || [])])
+  .filter(p => /\.(js|css)$/.test(p)))].map(p => join(dist, p));
 const files = [index, ...code, join(dist, 'pwa/manifest.webmanifest'), join(dist, 'pwa/icon.png'), join(dist, 'pwa/register.js')];
 const digest = createHash('sha256');
 for (const p of files.sort()) digest.update(await readFile(p));
 const shell = files.map(p => './' + relative(dist, p).split(sep).join('/'));
-const worker = (await readFile(join(root, 'scripts/pwa-sw.js'), 'utf8'))
+const template = await readFile(join(root, 'scripts/pwa-sw.js'), 'utf8');
+digest.update(template);
+const worker = template
   .replace('__SHELL_VERSION__', JSON.stringify(digest.digest('hex').slice(0, 16)))
   .replace('__SHELL_FILES__', JSON.stringify(shell));
 await writeFile(join(dist, 'sw.js'), worker);
