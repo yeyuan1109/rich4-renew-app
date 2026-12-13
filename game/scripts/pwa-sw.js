@@ -1,78 +1,74 @@
-/* Build-time placeholders are replaced by build-pwa.mjs. */
+/* Build-time placeholders replaced by build-pwa.mjs. */
 const VERSION = __SHELL_VERSION__;
 const SHELL = __SHELL_FILES__;
 const scope = self.registration.scope;
 const prefix = 'rich4-pwa:' + scope + ':';
 const shellName = prefix + 'shell:' + VERSION;
-const artName = prefix + 'art:' + VERSION;
+const localName = prefix + 'local-assets-v1';
 const shellUrls = new Set(SHELL.map(path => new URL(path, scope).href));
 const indexUrl = new URL('index.html', scope).href;
+const gameUrl = new URL('game.html', scope).href;
 const artPath = new URL('assets/', scope).pathname;
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(shellName).then(cache =>
-    cache.addAll(SHELL.map(path => new Request(new URL(path, scope), { cache: 'reload' })))
-  ));
-  // A new version waits until all old game windows close; do not interrupt play.
+  event.waitUntil((async () => {
+    const cache = await caches.open(shellName);
+    // Avoid flooding mobile Safari with hundreds of font requests at once.
+    for (let i=0; i<SHELL.length; i+=12)
+      await cache.addAll(SHELL.slice(i,i+12).map(path => new Request(new URL(path,scope),{cache:'reload'})));
+  })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter(n => n.startsWith(prefix) && n !== shellName && n !== artName).map(n => caches.delete(n)));
+    await Promise.all(names.filter(n => (n.startsWith(prefix+'shell:') || n.startsWith(prefix+'art:')) && n !== shellName).map(n=>caches.delete(n)));
     await self.clients.claim();
   })());
 });
-
-async function navigation(request) {
-  try {
-    const response = await fetch(request);
-    if (response.ok) return response;
-    if (response.status < 500) return response;
-  } catch { /* offline */ }
-  return (await caches.open(shellName)).match(indexUrl).then(response => response || Response.error());
+async function shell(url) {
+  return (await (await caches.open(shellName)).match(url)) || fetch(url);
 }
-async function codeResponse(request) {
-  const cache = await caches.open(shellName);
-  return (await cache.match(request)) || fetch(request);
+async function rangeResponse(response, range) {
+  // Safari sends byte range requests for audio/video, including offline media.
+  const blob = await response.blob();
+  const size = blob.size;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+  const invalid = () => new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size,'Accept-Ranges':'bytes'}});
+  if (!m || (!m[1] && !m[2]) || !size) return invalid();
+  let start, end;
+  if (!m[1]) { const suffix=Number(m[2]); if (!Number.isSafeInteger(suffix)||suffix<=0) return invalid(); start=Math.max(0,size-suffix); end=size-1; }
+  else { start=Number(m[1]); end=m[2]?Math.min(Number(m[2]),size-1):size-1; }
+  if (!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=size||end<start) return invalid();
+  const headers=new Headers(response.headers);
+  headers.set('Content-Range','bytes '+start+'-'+end+'/'+size);
+  headers.set('Content-Length',String(end-start+1));headers.set('Accept-Ranges','bytes');
+  return new Response(blob.slice(start,end+1),{status:206,headers});
 }
-
-// Only cache successful, small, same-origin assets that the game actually used.
-// No attempt to download the entire multi-GB archive or intercept multiplayer traffic.
-let writes = Promise.resolve();
-async function remember(request, response) {
-  const cache = await caches.open(artName);
-  await cache.put(request, response);
-  const keys = await cache.keys();
-  for (const key of keys.slice(0, Math.max(0, keys.length - 350))) await cache.delete(key);
-}
-async function artwork(event) {
-  const request = event.request;
-  try {
-    const response = await fetch(request);
-    const length = Number(response.headers.get('content-length'));
-    if (response.ok && response.status === 200 && length > 0 && length <= 4 * 1024 * 1024 &&
-        !/text\/html/i.test(response.headers.get('content-type') || '') &&
-        !/no-store/i.test(response.headers.get('cache-control') || '')) {
-      const copy = response.clone();
-      // Keep writes serialized so cache pruning does not race.
-      writes = writes.then(() => remember(request, copy)).catch(() => {});
-      event.waitUntil(writes);
-    }
-    return response;
-  } catch {
-    return (await caches.open(artName)).match(request).then(response => response || Response.error());
+async function artwork(request) {
+  const url = new URL(request.url);
+  url.search = ''; url.hash = '';
+  const cache = await caches.open(localName);
+  const local = await cache.match(url.href);
+  if (local) {
+    const range = request.headers.get('range');
+    return range ? rangeResponse(local,range) : local;
   }
+  try {
+    const response = await fetch(request);
+    if (/text\/html/i.test(response.headers.get('Content-Type')||'')) return new Response('Missing game asset',{status:404});
+    return response;
+  } catch { return new Response('Asset not imported or offline',{status:404}); }
 }
 self.addEventListener('fetch', event => {
-  const request = event.request;
-  if (request.method !== 'GET' || request.headers.has('range')) return;
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !url.href.startsWith(scope)) return;
-  if (request.mode === 'navigate' && (url.pathname === new URL(scope).pathname || url.pathname === new URL(indexUrl).pathname)) {
-    event.respondWith(navigation(request));
-  } else if (shellUrls.has(url.href)) {
-    event.respondWith(codeResponse(request));
-  } else if (url.pathname.startsWith(artPath)) {
-    event.respondWith(artwork(event));
+  const request=event.request;
+  if (request.method!=='GET') return;
+  const url=new URL(request.url);
+  if (url.origin!==self.location.origin || !url.href.startsWith(scope)) return;
+  if (request.mode==='navigate') {
+    if (url.pathname===new URL(scope).pathname || url.pathname===new URL(indexUrl).pathname) event.respondWith(shell(indexUrl));
+    else if (url.pathname===new URL(gameUrl).pathname) event.respondWith(shell(gameUrl));
+    return;
   }
+  if (shellUrls.has(url.href)) event.respondWith(shell(url.href));
+  else if (url.pathname.startsWith(artPath)) event.respondWith(artwork(request));
 });
