@@ -8,7 +8,6 @@ const artName = prefix + 'art:' + VERSION;
 const shellUrls = new Set(SHELL.map(path => new URL(path, scope).href));
 const indexUrl = new URL('index.html', scope).href;
 const artPath = new URL('assets/', scope).pathname;
-const codePath = new URL('pwa-code/', scope).pathname;
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(shellName).then(cache =>
@@ -71,7 +70,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin || !url.href.startsWith(scope)) return;
   if (request.mode === 'navigate' && (url.pathname === new URL(scope).pathname || url.pathname === new URL(indexUrl).pathname)) {
     event.respondWith(navigation(request));
-  } else if (shellUrls.has(url.href) || url.pathname.startsWith(codePath)) {
+  } else if (shellUrls.has(url.href)) {
     event.respondWith(codeResponse(request));
   } else if (url.pathname.startsWith(artPath)) {
     event.respondWith(artwork(event));
