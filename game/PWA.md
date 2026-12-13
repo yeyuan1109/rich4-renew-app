@@ -30,7 +30,20 @@ tailscale serve --bg http://127.0.0.1:4173
 tailscale serve status
 ```
 
-按 Tailscale 提示启用 HTTPS（如有需要）。在 iPhone 开启 Tailscale，用 Safari 打开 serve 输出的 HTTPS 地址。请使用 Serve，不要使用 Funnel（后者会公开服务）。也可以使用自己已有的私人 HTTPS 静态站点来托管 dist。
+按 Tailscale 提示启用 HTTPS（如有需要）。若浏览器显示 Vite “Blocked request. This host is not allowed”，请复制 HTTPS 地址中的主机名（不含 https:// 或斜杠），停止 preview，再运行：
+
+macOS / Linux:
+```sh
+__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=your-machine.your-tailnet.ts.net npm run preview:pwa
+```
+
+Windows PowerShell:
+```powershell
+$env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS = 'your-machine.your-tailnet.ts.net'
+npm run preview:pwa
+```
+
+将示例主机名替换为 serve 实际输出的主机名。在 iPhone 开启 Tailscale，用 Safari 打开 serve 输出的 HTTPS 地址。请使用 Serve，不要使用 Funnel（后者会公开服务）。也可以使用自己已有的私人 HTTPS 静态站点来托管 dist。
 
 ## 3. 添加到桌面
 
